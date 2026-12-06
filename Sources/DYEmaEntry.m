@@ -10,6 +10,7 @@
 #import "DAIJokerProfile.h"
 #import "DAIAutoSpark.h"
 #import "DAIConfirmGuard.h"
+#import "DAISettingsInjector.h"
 #import "DYCacheCleaner.h"
 
 static BOOL DYIsTarget(void) {
@@ -27,7 +28,12 @@ __attribute__((constructor)) static void DYStart(void) {
         if (!DYIsTarget()) return;
 
         NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+        if ([d objectForKey:@"dyema.cacheOnLaunch"] == nil) [d setBool:YES forKey:@"dyema.cacheOnLaunch"];
+        if ([d objectForKey:@"dyema.blockUpdate"] == nil)   [d setBool:YES forKey:@"dyema.blockUpdate"];
+        if ([d objectForKey:@"dyema.blockABTest"] == nil)   [d setBool:YES forKey:@"dyema.blockABTest"];
+        [d synchronize];
         dispatch_async(dispatch_get_main_queue(), ^{
+            [DAISettingsInjector install];   // 在抖音设置里加“DY”入口
             DAIConfig *c = [DAIConfig shared];
             c.pluginEnabled = YES;
             c.hasAcceptedNotice = YES;
@@ -45,8 +51,10 @@ __attribute__((constructor)) static void DYStart(void) {
             @try { [DAIJokerProfile install]; }           @catch (__unused NSException *e) {}
             @try { [DAIConfirmGuard installIfNeeded]; }   @catch (__unused NSException *e) {}
 
-            // 6) 打开抖音自动清理缓存（后台执行，真实清理）
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ DYCleanCacheOnLaunch(); });
+            // 6) 打开抖音自动清理缓存（后台执行，真实清理；受开关控制）
+            if ([[NSUserDefaults standardUserDefaults] boolForKey:@"dyema.cacheOnLaunch"]) {
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ DYCleanCacheOnLaunch(); });
+            }
 
             [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *n) {
                 if ([DAIConfig shared].autoSparkEnabled) {
